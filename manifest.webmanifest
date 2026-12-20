@@ -1,0 +1,19 @@
+{
+  "name": "AguaDoc",
+  "short_name": "AguaDoc",
+  "description": "Water refilling station operations — Lapu-Lapu City",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F0FAFA",
+  "theme_color": "#0B6E6E",
+  "lang": "en",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

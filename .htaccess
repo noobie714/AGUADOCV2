@@ -1,0 +1,24 @@
+# AguaDoc — Hostinger
+# Prefer Node (Passenger). Never send /api or /uploads to the SPA.
+
+<IfModule mod_passenger.c>
+  PassengerEnabled on
+  PassengerAppType node
+  PassengerStartupFile server.js
+  PassengerFriendlyErrorPages on
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Do not rewrite API or uploads — these must hit Node
+  RewriteRule ^api(/|$) - [L]
+  RewriteRule ^uploads(/|$) - [L]
+
+  # SPA fallback for client routes only
+  RewriteRule ^index\.html$ - [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule . /index.html [L]
+</IfModule>

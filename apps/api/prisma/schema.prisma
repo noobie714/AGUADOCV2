@@ -1,0 +1,421 @@
+generator client {
+  provider      = "prisma-client-js"
+  // Hostinger Linux runtimes (build may be darwin/local; need server engines too)
+  binaryTargets = ["native", "debian-openssl-3.0.x", "debian-openssl-1.1.x", "rhel-openssl-3.0.x", "rhel-openssl-1.1.x"]
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  customer
+  rider
+  admin
+  staff
+}
+
+enum Gender {
+  male
+  female
+  other
+  prefer_not_to_say
+}
+
+enum ProductKind {
+  refill
+  new
+}
+
+enum ContainerShape {
+  slim
+  round
+  square
+}
+
+enum OrderType {
+  delivery
+  walk_in
+}
+
+enum OrderStatus {
+  Pending
+  Assigned
+  Accepted
+  Processing
+  Out_for_Delivery
+  Ready_to_Go
+  Delivered
+  Cancelled
+
+  @@map("OrderStatus")
+}
+
+enum TripLeg {
+  pickup
+  to_station
+  deliver
+}
+
+enum PaymentMode {
+  cod
+  online
+  walk_in
+  ledger
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  refunded
+}
+
+enum PaymentMethod {
+  cash
+  gcash
+  maya
+  online
+  other
+  xendit
+  cod
+}
+
+model User {
+  id           String    @id @default(uuid())
+  username     String    @unique
+  email        String    @unique
+  passwordHash String    @db.VarChar(255)
+  phone        String?
+  fullName     String?
+  address      String?   @db.Text
+  gender       Gender?
+  role         Role
+  termsVersion String?
+  termsAcceptedAt DateTime?
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  refreshTokens RefreshToken[]
+  orders        Order[]        @relation("CustomerOrders")
+  riderOrders   Order[]        @relation("RiderOrders")
+  notifications Notification[]
+  restockLogs   RestockLog[]
+  debtCustomer  DebtCustomer?  @relation("LinkedUser")
+  paymentsRecorded Payment[]   @relation("PaymentRecorder")
+  riderLocations RiderLocation[]
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Product {
+  id            String         @id @default(uuid())
+  sku           String         @unique
+  name          String
+  kind          ProductKind
+  shape         ContainerShape
+  priceCentavos Int
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  orderLines      OrderLine[]
+  debtLedgerEntries DebtLedgerEntry[]
+}
+
+model Order {
+  id                     String        @id @default(uuid())
+  orderNumber            String        @unique
+  type                   OrderType
+  status                 OrderStatus   @default(Pending)
+  paymentMode            PaymentMode
+  paymentStatus          PaymentStatus @default(pending)
+  customerId             String?
+  customerName           String?
+  customerPhone          String?
+  address                String?       @db.Text
+  notes                  String?       @db.Text
+  lat                    Float?
+  lng                    Float?
+  scheduledFor           DateTime?
+  deliveryFeeCentavos    Int           @default(0)
+  subtotalCentavos       Int
+  totalCentavos          Int
+  riderId                String?
+  tripLeg                TripLeg?
+  assignedAt             DateTime?
+  acceptedAt             DateTime?
+  outForDeliveryAt       DateTime?
+  deliveredAt            DateTime?
+  cancelledAt            DateTime?
+  declineReason          String?       @db.Text
+  podPhotoUrl            String?
+  podNote                String?       @db.Text
+  codCollectedCentavos   Int?
+  /** Remaining amount when COD/walk-in collection is short — also posted to debt ledger */
+  balanceDueCentavos     Int           @default(0)
+  /** Amount collected above order total — posted as store credit until refunded */
+  excessCentavos         Int           @default(0)
+  excessRefundedAt       DateTime?
+  inventoryConsumedAt    DateTime?
+  /** Gallons taken from ready stock when prepared (prefer ready before tank). */
+  inventoryReadyGallonsUsed Int?
+  /** Liters drawn from tank when ready gallons were not enough. */
+  inventoryTankLitersUsed   Float?
+  xenditSessionId        String?
+  receiptNumber          String?       @unique
+  receiptToken           String?       @unique
+  receiptEmailedAt       DateTime?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  customer       User?           @relation("CustomerOrders", fields: [customerId], references: [id])
+  rider          User?           @relation("RiderOrders", fields: [riderId], references: [id])
+  lines          OrderLine[]
+  payments       Payment[]
+  riderLocations RiderLocation[]
+
+  @@index([status])
+  @@index([customerId])
+  @@index([riderId])
+  @@index([createdAt])
+}
+
+model OrderLine {
+  id                String         @id @default(uuid())
+  orderId           String
+  productId         String
+  productName       String
+  kind              ProductKind
+  shape             ContainerShape
+  quantity          Int
+  unitPriceCentavos Int
+  lineTotalCentavos Int
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+}
+
+model RiderLocation {
+  id        String   @id @default(uuid())
+  orderId   String
+  riderId   String
+  lat       Float
+  lng       Float
+  heading   Float?
+  speed     Float?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rider User  @relation(fields: [riderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, riderId])
+  @@index([orderId])
+}
+
+model InventorySku {
+  id                String   @id @default(uuid())
+  sku               String   @unique
+  name              String
+  category          String
+  quantity          Int      @default(0)
+  lowStockThreshold Int      @default(10)
+  unit              String   @default("pcs")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  restockLogs RestockLog[]
+}
+
+model RestockLog {
+  id            String   @id @default(uuid())
+  skuId         String
+  actorId       String?
+  quantityDelta Int
+  quantityAfter Int
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now())
+
+  sku   InventorySku @relation(fields: [skuId], references: [id])
+  actor User?        @relation(fields: [actorId], references: [id])
+
+  @@index([skuId])
+  @@index([createdAt])
+}
+
+model Tank {
+  id                 String   @id @default(uuid())
+  capacityLiters     Float
+  currentLiters      Float
+  /** @deprecated Prefer per-shape ready counts; kept as sum for compatibility. */
+  readyGallons       Int      @default(0)
+  readyGallonsSlim   Int      @default(0)
+  readyGallonsSquare Int      @default(0)
+  readyGallonsRound  Int      @default(0)
+  litersPerGallon    Float    @default(19)
+  updatedAt          DateTime @updatedAt
+}
+
+enum DebtEntryKind {
+  charge
+  payment
+  adjustment
+  debit_note
+  credit_note
+}
+
+model DebtCustomer {
+  id              String    @id @default(uuid())
+  name            String
+  phone           String?
+  address         String?   @db.Text
+  balanceCentavos Int       @default(0)
+  /** Payment due date for outstanding balance (date-only). */
+  dueDate         DateTime?
+  /** When the due-date SMS reminder was last sent (cleared if dueDate changes). */
+  dueReminderSentAt DateTime?
+  linkedUserId    String?   @unique
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  linkedUser    User?             @relation("LinkedUser", fields: [linkedUserId], references: [id])
+  payments      Payment[]
+  settlements   DebtSettlement[]
+  ledgerEntries DebtLedgerEntry[]
+
+  @@index([dueDate])
+}
+
+model DebtSettlement {
+  id              String   @id @default(uuid())
+  debtCustomerId  String
+  amountCentavos  Int
+  method          PaymentMethod
+  note            String?  @db.Text
+  createdAt       DateTime @default(now())
+
+  debtCustomer DebtCustomer @relation(fields: [debtCustomerId], references: [id], onDelete: Cascade)
+
+  @@index([debtCustomerId])
+}
+
+/** Product charges, payments, and adjustments for debt history */
+model DebtLedgerEntry {
+  id                String        @id @default(uuid())
+  debtCustomerId    String
+  kind              DebtEntryKind
+  productId         String?
+  productName       String?
+  quantity          Int?
+  unitPriceCentavos Int?
+  amountCentavos    Int
+  note              String?       @db.Text
+  orderId           String?
+  recordedById      String?
+  createdAt         DateTime      @default(now())
+
+  debtCustomer DebtCustomer @relation(fields: [debtCustomerId], references: [id], onDelete: Cascade)
+  product      Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([debtCustomerId, createdAt])
+  @@index([productId])
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  orderId         String?
+  debtCustomerId  String?
+  amountCentavos  Int
+  method          PaymentMethod
+  status          PaymentStatus @default(paid)
+  externalId      String?
+  /** Merchant / e-wallet / Xendit reference shown to admin & customer */
+  referenceNo     String?
+  note            String?       @db.Text
+  recordedById    String?
+  createdAt       DateTime      @default(now())
+
+  order        Order?        @relation(fields: [orderId], references: [id])
+  debtCustomer DebtCustomer? @relation(fields: [debtCustomerId], references: [id])
+  recordedBy   User?         @relation("PaymentRecorder", fields: [recordedById], references: [id])
+
+  @@index([orderId])
+  @@index([debtCustomerId])
+  @@index([createdAt])
+  @@index([referenceNo])
+  @@unique([externalId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String?
+  audience  String // admin | customer | rider | all
+  type      String // Order | Payment | Debt | Inventory | System
+  title     String
+  body      String   @db.Text
+  metaJson  String?  @db.Text
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@index([audience, createdAt])
+}
+
+model Setting {
+  key       String   @id
+  value     String   @db.Text
+  isSecret  Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model SmsTemplate {
+  id        String   @id @default(uuid())
+  name      String
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SmsLog {
+  id          String   @id @default(uuid())
+  recipient   String
+  message     String   @db.Text
+  status      String
+  providerId  String?
+  createdAt   DateTime @default(now())
+}
+
+/** Short-lived SMS OTP challenges (e.g. customer registration). */
+model OtpChallenge {
+  id         String    @id @default(uuid())
+  purpose    String
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  verifiedAt DateTime?
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([purpose, phone, createdAt])
+  @@index([expiresAt])
+}

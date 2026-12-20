@@ -1,0 +1,28 @@
+{
+  "name": "aguadoc",
+  "version": "2.0.0",
+  "private": true,
+  "description": "AguaDoc API+SPA. Hostinger: type=other, root=/, build=build, entry=server.cjs, node=20, pnpm",
+  "main": "server.cjs",
+  "dependencies": {
+    "fastify": "^5.2.1"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "dev:api": "pnpm --filter @aguadoc/api dev",
+    "dev:web": "pnpm --filter @aguadoc/web dev",
+    "build": "node scripts/full-build.mjs",
+    "start": "node server.cjs",
+    "db:generate": "pnpm --filter @aguadoc/api db:generate",
+    "db:migrate": "pnpm --filter @aguadoc/api db:migrate",
+    "db:push": "pnpm --filter @aguadoc/api db:push",
+    "db:seed": "pnpm --filter @aguadoc/api db:seed",
+    "db:setup": "pnpm db:generate && pnpm db:push && pnpm db:seed",
+    "lint": "pnpm -r run lint",
+    "test": "pnpm -r run test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.15.9+sha512.68046141893c66fad01c079231128e9afb89ef87e2691d69e4d40eee228988295fd4682181bae55b58418c3a253bde65a505ec7c5f9403ece5cc3cd37dcf2531"
+}
